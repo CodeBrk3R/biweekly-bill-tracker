@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+bill_tracker_data.json
+.streamlit/secrets.toml

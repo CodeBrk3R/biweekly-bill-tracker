@@ -1,23 +1,32 @@
-"""Biweekly Bill Tracker — Streamlit UI.
+"""Biweekly Bill Tracker — Streamlit UI (per-user version).
 
 Run with:  streamlit run bill_tracker_app.py
-(Install Streamlit first:  pip install streamlit)
+(Install:  pip install -r requirements.txt)
 
-All state lives in bill_tracker_data.json next to this file, seeded from
-the live Biweekly Bill Tracker on first launch.
+Per-user storage: each visitor's bills live ONLY in their own
+browser's localStorage (their cache), under the key
+"bill_tracker_data". Nothing is written to a shared file on the
+server, so visitors never see or overwrite each other's bills.
+A new visitor starts with a blank tracker. Use Export / Import
+in the sidebar to back up or move your bills to another browser.
 """
 
-import os
+import json
 from datetime import date
 
 import streamlit as st
+from streamlit_extras.local_storage_manager import local_storage_manager
 
 import bill_tracker_model as m
 
-APP_DIR = os.path.dirname(os.path.abspath(__file__))
-DATA_FILE = m.data_path(APP_DIR)
-
 st.set_page_config(page_title="Biweekly Bill Tracker", layout="wide")
+
+# Browser localStorage for THIS visitor only. Must be created on
+# every run; ready() is False on the very first run while the
+# browser syncs, so stop and let Streamlit rerun once it is ready.
+_storage = local_storage_manager(key="bill_tracker_storage")
+if not _storage.ready():
+    st.stop()
 
 
 # ---------------------------------------------------------------------------
@@ -26,12 +35,20 @@ st.set_page_config(page_title="Biweekly Bill Tracker", layout="wide")
 
 def load() -> m.TrackerData:
     if "data" not in st.session_state:
-        st.session_state.data = m.load_data(DATA_FILE)
+        payload = _storage.get("bill_tracker_data")
+        if payload:
+            try:
+                st.session_state.data = m.from_dict(payload)
+            except Exception:
+                st.session_state.data = m.empty_data()
+        else:
+            st.session_state.data = m.empty_data()
     return st.session_state.data
 
 
 def save(data: m.TrackerData) -> None:
-    m.save_data(data, DATA_FILE)
+    # Writes to this browser's localStorage only — never to the server.
+    _storage["bill_tracker_data"] = m.to_dict(data)
 
 
 def purge_checkbox_state() -> None:
@@ -158,6 +175,35 @@ with st.sidebar:
     fname = f"bill_tracker_{vy}-{vm:02d}.csv"
     st.download_button("Save to CSV", data=csv_text, file_name=fname,
                        mime="text/csv", use_container_width=True)
+
+    st.divider()
+    st.header("💾 Your data")
+    st.caption("Saved in this browser only — other visitors can't see it. "
+               "Clearing browser data will erase it, so export a backup.")
+    json_text = json.dumps(m.to_dict(data), indent=2)
+    st.download_button("Export my bills (JSON)", data=json_text,
+                       file_name="my-bills.json", mime="application/json",
+                       use_container_width=True)
+    uploaded = st.file_uploader("Import my bills (JSON)", type=["json"],
+                                key="import_bills")
+    if uploaded is not None:
+        try:
+            imported = m.from_dict(json.load(uploaded))
+            st.session_state.data = imported
+            save(imported)
+            st.success("Imported — these bills are now saved in this browser.")
+            st.rerun()
+        except Exception as e:
+            st.error(f"Couldn't import that file: {e}")
+    if st.button("Erase my bills from this browser", use_container_width=True):
+        try:
+            del _storage["bill_tracker_data"]
+        except KeyError:
+            pass
+        st.session_state.data = m.empty_data()
+        purge_checkbox_state()
+        bump_checkbox_epoch()
+        st.rerun()
 
     st.divider()
     st.header("🗑 Data")
@@ -338,4 +384,4 @@ with st.expander("🛠 Manage bills (edit / delete)"):
                     st.success(f"Deleted {b.name}.")
                     st.rerun()
 
-st.caption("Data auto-saves to bill_tracker_data.json in this folder.")
+st.caption("Your bills auto-save in this browser only — each visitor sees only their own bills.")

@@ -136,26 +136,21 @@ def data_path(app_dir: str) -> str:
     return os.path.join(app_dir, DATA_FILENAME)
 
 
-def save_data(data: TrackerData, path: str) -> None:
-    payload = {
+def to_dict(data: TrackerData) -> dict:
+    """TrackerData -> plain JSON-serialisable dict (for browser storage)."""
+    return {
         "settings": asdict(data.settings),
         "bills": [asdict(b) for b in data.bills],
         "paid_keys": sorted(data.paid_keys),
         "received_paychecks": sorted(data.received_paychecks),
         "monthly_finances": data.monthly_finances,
     }
-    with open(path, "w", encoding="utf-8") as fh:
-        json.dump(payload, fh, indent=2)
 
 
-def load_data(path: str) -> TrackerData:
-    """Load from disk; seeds with live-app data on first run."""
-    if not os.path.exists(path):
-        data = seed_data()
-        save_data(data, path)
-        return data
-    with open(path, "r", encoding="utf-8") as fh:
-        payload = json.load(fh)
+def from_dict(payload: dict) -> TrackerData:
+    """Plain dict (from JSON / browser storage) -> TrackerData."""
+    if not isinstance(payload, dict):
+        raise ValueError("tracker payload must be a dict")
     settings = Settings(**payload.get("settings", {}))
     bills = [Bill(**b) for b in payload.get("bills", [])]
     return TrackerData(
@@ -165,6 +160,31 @@ def load_data(path: str) -> TrackerData:
         received_paychecks=set(payload.get("received_paychecks", [])),
         monthly_finances=payload.get("monthly_finances", {}),
     )
+
+
+def empty_data() -> TrackerData:
+    """Fresh tracker for a new visitor: no bills, default settings.
+
+    Deliberately NOT seed_data() — seeding would give every visitor
+    Michael's own bills. New users start blank.
+    """
+    return TrackerData()
+
+
+def save_data(data: TrackerData, path: str) -> None:
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(to_dict(data), fh, indent=2)
+
+
+def load_data(path: str) -> TrackerData:
+    """Load from disk; seeds with live-app data on first run (local use only)."""
+    if not os.path.exists(path):
+        data = seed_data()
+        save_data(data, path)
+        return data
+    with open(path, "r", encoding="utf-8") as fh:
+        payload = json.load(fh)
+    return from_dict(payload)
 
 
 # ---------------------------------------------------------------------------

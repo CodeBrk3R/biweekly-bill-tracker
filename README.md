@@ -1,44 +1,27 @@
-# Biweekly Bill Tracker — Streamlit app
+# Biweekly Bill Tracker — Per-User Version
 
-A desktop-web version of the Biweekly Bill Tracker, built with Streamlit.
-Seeded with your October 2026 bills, paydays, and settings.
+Same tracker, but each visitor gets their own bills.
+
+## How it works
+- Bills are saved in each visitor's own browser localStorage (their cache), key `bill_tracker_data` — about 5-10 MB, persists across refreshes.
+- Nothing is written to a shared file on the server, so visitors never see or overwrite each other's bills.
+- A new visitor starts blank (no bills). Your old bills are NOT seeded for them.
+- Sidebar has Export my bills (JSON) and Import my bills (JSON) so you can back up, or move to another browser/device.
+- Clearing browser data erases that browser's bills — export a backup first.
+
+## For Michael: moving your bills in
+Your current bills live in `bill_tracker_data.json` in the original folder.
+In this version, open the sidebar, use Import my bills, and pick that JSON file.
+It will load only into your browser.
 
 ## Run it
-
-1. Install Python 3.9+ (https://www.python.org/downloads/)
-   ```
-   winget install --id Python.Python.3.13 -e
-   ```
-2. Install Streamlit:
-   ```
-   pip install streamlit
-   ```
-3. From this folder, run:
-   ```
-   streamlit run bill_tracker_app.py
-   ```
-   Your browser opens the app automatically.
+```
+pip install -r requirements.txt
+streamlit run bill_tracker_app.py
+```
 
 ## Files
-
-- `bill_tracker_app.py` — the Streamlit UI (run this)
-- `bill_tracker_model.py` — data model + bill/cash-flow/CSV logic
+- `bill_tracker_app.py` — Streamlit UI (run this)
+- `bill_tracker_model.py` — data model, plus `to_dict` / `from_dict` / `empty_data` for browser storage
+- `requirements.txt` — streamlit + streamlit-extras (for localStorage)
 - `test_model.py` — sanity tests for the model (`python3 test_model.py`)
-- `bill_tracker_data.json` — created on first launch; holds your bills,
-  paid checkmarks, and settings. Delete it to reset to the seed data.
-
-## Features
-
-- Per-paycheck bill checklists with Autopay 🔁 badges
-- Two $250 grocery items per paycheck, checkable like bills
-- "Already received" checkbox per paycheck (income excluded from cash flow
-  so it isn't double-counted with your checking balance)
-- Monthly cash-flow panel: upcoming paycheck income + checking balance −
-  credit-card debt − unpaid bills − unpaid groceries
-- Add / edit / delete bills; due-date bills auto-assign to a paycheck
-  (rent and Nelnet stay on the second paycheck)
-- Settings sidebar: paycheck amount, checking balance, CC debt, grocery
-  budget, payday anchor
-- **Save to CSV** button in the sidebar: downloads every bill and grocery
-  line for the viewed month plus the cash-flow summary
-- Month navigation (◀ Prev / Next ▶); everything auto-saves to the JSON file
